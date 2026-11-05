@@ -57,3 +57,28 @@ Installera appen [IP Webcam](https://play.google.com/store/apps/details?id=com.p
 ### Flödesschema
 
 - Öppna [filen](https://drive.google.com/file/d/1OC3C6sR18h6_vbTAWDYjcz25fHn8egxI/view?usp=sharing) i [draw.io](https://app.diagrams.net/) för att redigera.
+
+## Firebase-kommunikation
+
+Servern använder Firebase Realtime Database för att kommunicera med sorteringssystemet.
+
+### Data som skickas
+
+| Sökväg | Typ | Beskrivning |
+|---|---|---|
+| `bucket_index` | Integer | Indexet för hinken som tilldelats den detekterade LEGO-biten. Index börjar på `0`. |
+| `new_detection` | Boolean | Sätts till `true` när en ny detektion har skickats. |
+| `ready_for_next` | Boolean | Sätts till `false` innan en detektion skickas. Servern väntar sedan tills värdet ändras till `true`. |
+| `detections/skipping` | Boolean | `true` när detektionen hoppas över, exempelvis när flera olika LEGO-typer identifieras. Annars `false`. |
+
+### Flöde för en detektion
+
+1. Servern identifierar en LEGO-bit.
+2. Biten tilldelas ett hinkindex via `bucket_index`.
+3. `new_detection` sätts till `true`.
+4. Det externa sorteringssystemet behandlar detektionen.
+5. Sorteringssystemet sätter `ready_for_next` till `false`.
+6. Servern väntar tills `ready_for_next` blir `true`
+7. Servern skickar därefter nästa detektion.
+
+De första åtta unika LEGO-typerna tilldelas hinkindex `0`–`7`. Om fler än åtta typer upptäcks genereras ett fel.
