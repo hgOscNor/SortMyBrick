@@ -19,6 +19,7 @@ from typing import Any, Callable, Optional
 
 import firebase_admin
 from firebase_admin import credentials, db
+import asyncio
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -73,7 +74,7 @@ class FirebaseRealtimeHandler:
     # CRUD-operationer
     # ---------------------------
 
-    def create(self, path: str, data: dict) -> str:
+    async def create(self, path: str, data: dict) -> str:
         """
         Skapar en ny post med auto-genererat ID under given sökväg.
 
@@ -85,7 +86,7 @@ class FirebaseRealtimeHandler:
         logger.info(f"Skapade post under '{path}' med id '{ref.key}'")
         return ref.key
 
-    def set(self, path: str, data: Any) -> None:
+    async def set(self, path: str, data: Any) -> None:
         """
         Skriver (skriver över) data på en exakt sökväg.
 
@@ -95,7 +96,7 @@ class FirebaseRealtimeHandler:
         self._ref(path).set(data)
         logger.info(f"Satte data på '{path}'")
 
-    def update(self, path: str, data: dict) -> None:
+    async def update(self, path: str, data: dict) -> None:
         """
         Uppdaterar specifika fält på en given sökväg utan att
         skriva över hela noden.
@@ -106,7 +107,7 @@ class FirebaseRealtimeHandler:
         self._ref(path).update(data)
         logger.info(f"Uppdaterade data på '{path}'")
 
-    def read(self, path: str) -> Any:
+    async def read(self, path: str) -> Any:
         """
         Läser data från en given sökväg.
 
@@ -117,7 +118,7 @@ class FirebaseRealtimeHandler:
         logger.info(f"Läste data från '{path}'")
         return data
 
-    def delete(self, path: str) -> None:
+    async def delete(self, path: str) -> None:
         """
         Tar bort data på en given sökväg.
 

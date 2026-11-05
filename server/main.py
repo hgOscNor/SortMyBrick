@@ -6,11 +6,13 @@ import time
 from pathlib import Path
 from queue import Queue, Full, Empty
 from typing import TYPE_CHECKING
-import firebase.realtime_db  as rtdb
 from camera.http_cam import HTTPCam
 import cv2
 import numpy as np
 from superdator_client import InferenceClient
+import firebase.send_detection
+import firebase.realtime_db as rtdb
+import asyncio
 
 
 if __package__:
@@ -125,20 +127,38 @@ def start_cam():
     return cam
 
 
-def main() -> None:
-    
 
-    fb = rtdb.FirebaseRealtimeHandler(
-                    cred_path=str(Path(__file__).with_name(os.getenv("FIREBASE_API_KEY"))), # type: ignore
-                    database_url=str(os.getenv("FIREBASE_RDB_URL")),
-                )
+def handle_detections(detections: list[dict]) -> dict:
+    logger = Logger.get()
+    if not detections:
+        return {"skipping": False}
+    for detection in detections:
+        logger.info(f"Detected: {detection['name']} with confidence {round(detection['confidence'], 2)}")
+        for name in detections:
+            name = name["name"]
+            if detection["name"] != name:
+                logger.warning("More then one type of lego detected, skipping")
+                return {"skipping": True}
+    return {"name": detections[0]["name"], "confidence": detections[0]["confidence"], "skipping": False}
+
+
+
+
+
+async def main() -> None:
+    firebase_sender = firebase.send_detection.FirebaseDetectionSender(
+        rtdb.FirebaseRealtimeHandler(
+            cred_path=str(Path(__file__).with_name(os.getenv("FIREBASE_API_KEY"))), # type: ignore
+            database_url=str(os.getenv("FIREBASE_RDB_URL")),
+        )
+    )
     # fb.set("TotalFrames", 0)
 
     logger = Logger.get()
     cam = start_cam()
 
     with InferenceClient(
-        "wss://lego-inference.spetsen.se/stream",
+        str(os.getenv("INFERENCE_URL")), 
         on_frame=on_frame,
     ) as client:
         sender_stop = threading.Event()
@@ -154,16 +174,15 @@ def main() -> None:
                 try:
                     annotated_frame = processed_frame_q.get(timeout=0.1)
                     if annotated_frame is not None:
-                        detections = client.latest_detections
-                        if detections:
-                            logger.info(f"Detected: {[(d['name'], round(d['confidence'], 2)) for d in detections]}")
                         cv2.imshow("Inference result", annotated_frame)
-
+                        detection = handle_detections(client.latest_detections)
+                        if detection["skipping"]:
+                            firebase_sender.send_skipping_flag(True)
+                        else:
+                            firebase_sender.send_skipping_flag(False)
+                            await firebase_sender.send_detection(detection)
                 except Empty:
                     annotated_frame = None
-                if annotated_frame is not None:
-                    cv2.imshow("Inference result", annotated_frame)
-
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
         finally:
@@ -207,4 +226,4 @@ if __name__ == "__main__":
         ) from exc
 
     load_dotenv(Path(__file__).with_name(".env"))
-    main()
+    asyncio.run(main())
