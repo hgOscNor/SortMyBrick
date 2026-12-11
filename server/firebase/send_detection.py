@@ -26,14 +26,17 @@ class FirebaseDetectionSender:
             self.logger.warning("Detection name is None, skipping sending to Firebase.")
             return
         
-        if detection["name"] not in self.assigned_buckets:
-            if len(self.assigned_buckets) >= 8:
-                raise Exception("Maximum number of assigned buckets reached.")
+        if detection["name"] in self.assigned_buckets:
+            index = self.assigned_buckets.index(detection["name"])
+        elif len(self.assigned_buckets) < 5:
             self.assigned_buckets.append(detection["name"])
+            index = len(self.assigned_buckets) - 1
+        else:
+            index = 5
 
-        index = self.assigned_buckets.index(detection["name"])
         await self.rtdb.set("bucket_index", index)
         await self.rtdb.set("new_detection", True)
+        await self.rtdb.set("latest_detection", detection)
         self.logger.info(f"Sent detection to Firebase at 'bucket_index': {index}")
         await await_response()
         return
@@ -44,6 +47,6 @@ class FirebaseDetectionSender:
 
         :param skipping: A boolean indicating whether to skip processing.
         """
-        path = "detections/skipping"
+        path = "skipping"
         self.rtdb.set(path, skipping)
         #self.logger.info(f"Sent skipping flag to Firebase at '{path}': {skipping}")
